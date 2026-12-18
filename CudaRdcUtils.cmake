@@ -137,7 +137,7 @@ relocatable device code and most importantly linking against those libraries.
 
 #]=======================================================================]
 
-set(_CUDA_RDC_VERSION 15)
+set(_CUDA_RDC_VERSION 16)
 if(CUDA_RDC_VERSION GREATER _CUDA_RDC_VERSION)
   # A newer version has already been loaded
   message(VERBOSE "Ignoring CUDA_RDC_VERSION ${_CUDA_RDC_VERSION}: "
@@ -275,6 +275,14 @@ function(cuda_rdc_sanitize_shared_linker_flags)
     _cuda_rdc_sanitize_linker_flags(CMAKE_SHARED_LINKER_FLAGS_${_build_type_upper})
   endif()
 endfunction()
+
+# Link `target` to the given libraries as target_link_libraries(<target> PRIVATE ...) would for a shared library or an
+# executable, whether the project links `target` with or without keywords (CMake rejects mixing the two signatures)
+macro(_cuda_rdc_link_libraries_private target)
+  set_property(TARGET ${target} APPEND PROPERTY LINK_LIBRARIES ${ARGN})
+endmacro()
+
+
 
 ##############################################################################
 # Separate the OPTIONS out from the sources
@@ -985,7 +993,7 @@ function(cuda_rdc_host_consumer_link target)
   cuda_rdc_find_final_library(_finallibs "${_deps}")
   list(LENGTH _finallibs _final_count)
   if(_final_count EQUAL 1)
-    set_property(TARGET ${target} APPEND PROPERTY LINK_LIBRARIES "$<LINK_LIBRARY:rdc_no_as_needed,${_finallibs}>")
+    _cuda_rdc_link_libraries_private(${target} "$<LINK_LIBRARY:rdc_no_as_needed,${_finallibs}>")
   elseif(_final_count GREATER 1)
     message(FATAL_ERROR "${target} links several libraries with relocatable device code (${_finallibs}): their "
       "device link needs the CUDA or HIP language enabled in this project")
@@ -1169,7 +1177,7 @@ function(cuda_rdc_target_link_libraries target)
            # In the past the linker considered symbols in dependencies of specified languages
            # to be available. But that changed in some later version and now the linker
            # enforces a more strict view of what is available.
-           set_property(TARGET ${_target_final} APPEND PROPERTY LINK_LIBRARIES ${_lib})
+           _cuda_rdc_link_libraries_private(${_target_final} ${_lib})
         endif()
         if(TARGET ${_libstatic})
           target_link_options(${_target_final}
@@ -1198,7 +1206,7 @@ function(cuda_rdc_target_link_libraries target)
         set_target_properties(${_target_final} PROPERTIES CUDA_RUNTIME_LIBRARY "Shared")
         set_target_properties(${_target_object} PROPERTIES CUDA_RUNTIME_LIBRARY "Shared")
       endif()
-      set_property(TARGET ${_target_final} APPEND PROPERTY LINK_LIBRARIES ${CMAKE_DL_LIBS})
+      _cuda_rdc_link_libraries_private(${_target_final} ${CMAKE_DL_LIBS})
     endif()
   else() # We could restrict to the case where the dependent is a static library ... maybe
     set_target_properties(${target} PROPERTIES
@@ -1554,7 +1562,7 @@ function(cuda_rdc_hip_link_static_dependencies target from)
     if(TARGET ${_adep})
       get_target_property(_deptype ${_adep} CUDA_RDC_LIBRARY_TYPE)
       if(_deptype STREQUAL "Static")
-        target_link_libraries(${target} PRIVATE ${_adep})
+        _cuda_rdc_link_libraries_private(${target} ${_adep})
       endif()
     endif()
   endforeach()
@@ -1638,7 +1646,7 @@ function(cuda_rdc_hip_consumer_link target)
     # As for CUDA: a host-only shared library leaves the final library to the executable or module linking it,
     # so that a process never loads two device links of the same code
     if(NOT _type STREQUAL "SHARED_LIBRARY")
-      target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:rdc_no_as_needed,${_finallibs}>")
+      _cuda_rdc_link_libraries_private(${target} "$<LINK_LIBRARY:rdc_no_as_needed,${_finallibs}>")
     endif()
   elseif(_contains_device OR _final_count GREATER 1)
     cuda_rdc_hip_dependency_archives(_archives ${target})

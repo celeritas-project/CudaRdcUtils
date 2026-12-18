@@ -26,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 # Version of the CudaRdcUtils bundle this helper belongs to: CudaRdcUtils.cmake requires its own _CUDA_RDC_VERSION.
-CUDA_RDC_VERSION = 15
+CUDA_RDC_VERSION = 16
 
 NAMES = ".llvm.rodata.offloading"
 ENTRIES = "llvm_offload_entries"
